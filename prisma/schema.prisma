@@ -1,0 +1,110 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/client"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================
+// TABLE USER — nyimpen data customer & admin
+// ============================================
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String   @unique
+  password  String
+
+  // Role buat bedain customer biasa vs admin/barista
+  // Default nya CUSTOMER, admin nanti diset manual
+  role      Role     @default(CUSTOMER)
+
+  // Satu user bisa punya banyak order (relasi one-to-many)
+  orders    Order[]
+
+  createdAt DateTime @default(now())
+}
+
+// Pilihan role yang tersedia
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+// ============================================
+// TABLE PRODUCT — menu kopi yang dijual
+// ============================================
+model Product {
+  id          Int      @id @default(autoincrement())
+  name        String              // contoh: "Cappuccino"
+  description String?             // boleh kosong
+  price       Int                 // harga dalam Rupiah, contoh: 25000
+  category    String              // contoh: "Coffee", "Non-Coffee", "Snack"
+  imageUrl    String?             // link gambar produk, boleh kosong
+  stock       Int      @default(0) // jumlah stok tersedia
+  isAvailable Boolean  @default(true) // bisa di-nonaktifin tanpa hapus produk
+
+  // Satu produk bisa muncul di banyak OrderItem (dipesan berkali-kali)
+  orderItems  OrderItem[]
+
+  createdAt   DateTime @default(now())
+}
+
+// ============================================
+// TABLE ORDER — satu pesanan (kayak satu struk)
+// ============================================
+model Order {
+  id          Int         @id @default(autoincrement())
+
+  // Setiap order pasti dibuat oleh satu user
+  userId      Int
+  user        User        @relation(fields: [userId], references: [id])
+
+  // Status pesanan, alurnya: PENDING → PROCESSING → READY → COMPLETED
+  status      OrderStatus @default(PENDING)
+
+  // Total harga keseluruhan order (dihitung dari semua item nya)
+  totalPrice  Int
+
+  // Catatan tambahan dari customer, contoh: "less sugar"
+  notes       String?
+
+  // Satu order punya banyak item (relasi one-to-many)
+  items       OrderItem[]
+
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+enum OrderStatus {
+  PENDING      // baru dibuat, belum diproses
+  PROCESSING   // lagi dibikin baristanya
+  READY        // udah siap diambil
+  COMPLETED    // udah selesai/diambil customer
+  CANCELLED    // dibatalkan
+}
+
+// ============================================
+// TABLE ORDER_ITEM — baris detail dalam satu order
+// Ini "jembatan" antara Order dan Product
+// ============================================
+model OrderItem {
+  id        Int     @id @default(autoincrement())
+
+  // Item ini punya satu order
+  orderId   Int
+  order     Order   @relation(fields: [orderId], references: [id])
+
+  // Item ini nunjuk ke satu produk
+  productId Int
+  product   Product @relation(fields: [productId], references: [id])
+
+  // Berapa banyak produk ini dipesan
+  quantity  Int     @default(1)
+
+  // Harga produk WAKTU dipesan (disimpen terpisah!)
+  // Kenapa? karena harga produk bisa berubah di masa depan,
+  // tapi struk lama harus tetap nunjukin harga waktu itu
+  priceAtOrder Int
+}
